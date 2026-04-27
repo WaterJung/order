@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>美味佳肴 · 智能点餐系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="./styles/main.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#E63946',
+                        secondary: '#F77F00',
+                        accent: '#FCBF49',
+                        dark: '#1D3557',
+                        light: '#F1FAEE',
+                    },
+                    animation: {
+                        'slide-up': 'slideUp 0.3s ease-out',
+                        'fade-in': 'fadeIn 0.3s ease-out',
+                        'bounce-slow': 'bounce 2s infinite',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- 顶部导航栏 -->
+    <header class="sticky top-0 z-40 bg-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
+                    <i class="fa-solid fa-utensils text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg md:text-xl font-bold text-dark">美味佳肴</h1>
+                    <p class="text-xs text-gray-500 hidden md:block">智能点餐系统</p>
+                </div>
+            </div>
+
+            <!-- 桌号信息 -->
+            <div class="flex items-center gap-2 bg-light px-3 py-1.5 rounded-full">
+                <i class="fa-solid fa-location-dot text-primary"></i>
+                <span class="text-sm font-medium text-dark" id="tableNumber">8号桌</span>
+            </div>
+
+            <!-- 导航菜单 -->
+            <nav class="flex items-center gap-2">
+                <button class="nav-btn active" data-view="menu">
+                    <i class="fa-solid fa-book-open"></i>
+                    <span class="hidden md:inline ml-1">菜单</span>
+                </button>
+                <button class="nav-btn relative" data-view="orders">
+                    <i class="fa-solid fa-receipt"></i>
+                    <span class="hidden md:inline ml-1">订单</span>
+                    <span id="orderBadge" class="hidden absolute -top-1 -right-1 bg-primary text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">0</span>
+                </button>
+                <button class="nav-btn" data-view="admin">
+                    <i class="fa-solid fa-user-tie"></i>
+                    <span class="hidden md:inline ml-1">管理</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="max-w-7xl mx-auto px-4 py-6 pb-24">
+        <!-- 菜单视图 -->
+        <section id="menuView" class="view-section">
+            <!-- Banner -->
+            <div class="relative rounded-2xl overflow-hidden mb-6 h-40 md:h-56 bg-gradient-to-r from-primary via-secondary to-accent">
+                <div class="absolute inset-0 bg-black/20"></div>
+                <div class="relative h-full flex flex-col justify-center px-6 md:px-10 text-white">
+                    <h2 class="text-2xl md:text-4xl font-bold mb-2">品味美食 · 尊享服务</h2>
+                    <p class="text-sm md:text-lg opacity-90">扫码点餐，即刻享用舌尖上的盛宴</p>
+                    <div class="flex gap-4 mt-3 text-xs md:text-sm">
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-clock"></i> 营业中</span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-star"></i> 4.9分</span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-fire"></i> 热销榜</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 搜索栏 -->
+            <div class="mb-4 flex gap-2">
+                <div class="flex-1 relative">
+                    <i class="fa-solid fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input id="searchInput" type="text" placeholder="搜索菜品名称..." 
+                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition">
+                </div>
+                <button id="clearSearch" class="px-4 py-3 bg-white border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- 分类+菜品区 -->
+            <div class="flex gap-4">
+                <!-- 左侧分类 -->
+                <aside class="w-20 md:w-32 flex-shrink-0">
+                    <div id="categoryList" class="sticky top-24 bg-white rounded-xl shadow-sm p-2 space-y-1"></div>
+                </aside>
+
+                <!-- 右侧菜品 -->
+                <div class="flex-1 min-w-0">
+                    <div id="dishContainer" class="space-y-8"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 订单视图 -->
+        <section id="ordersView" class="view-section hidden">
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-dark mb-2">我的订单</h2>
+                <p class="text-gray-500">查看您的历史订单和订单状态</p>
+            </div>
+            <div id="ordersList" class="space-y-4"></div>
+        </section>
+
+        <!-- 管理后台视图 -->
+        <section id="adminView" class="view-section hidden">
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-dark mb-2">订单管理中心</h2>
+                <p class="text-gray-500">实时管理餐厅所有订单</p>
+            </div>
+
+            <!-- 数据概览 -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-500 text-sm">今日订单</span>
+                        <i class="fa-solid fa-receipt text-primary"></i>
+                    </div>
+                    <div class="text-2xl font-bold text-dark" id="statTotal">0</div>
+                </div>
+                <div class="bg-white rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-500 text-sm">待处理</span>
+                        <i class="fa-solid fa-clock text-orange-500"></i>
+                    </div>
+                    <div class="text-2xl font-bold text-orange-500" id="statPending">0</div>
+                </div>
+                <div class="bg-white rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-500 text-sm">已完成</span>
+                        <i class="fa-solid fa-check-circle text-green-500"></i>
+                    </div>
+                    <div class="text-2xl font-bold text-green-500" id="statDone">0</div>
+                </div>
+                <div class="bg-white rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-500 text-sm">今日营业额</span>
+                        <i class="fa-solid fa-yen-sign text-accent"></i>
+                    </div>
+                    <div class="text-2xl font-bold text-dark">¥<span id="statRevenue">0</span></div>
+                </div>
+            </div>
+
+            <!-- 过滤按钮 -->
+            <div class="flex gap-2 mb-4 overflow-x-auto pb-2">
+                <button class="filter-btn active" data-filter="all">全部</button>
+                <button class="filter-btn" data-filter="pending">待处理</button>
+                <button class="filter-btn" data-filter="cooking">制作中</button>
+                <button class="filter-btn" data-filter="served">已上菜</button>
+                <button class="filter-btn" data-filter="completed">已完成</button>
+            </div>
+
+            <div id="adminOrdersList" class="space-y-4"></div>
+        </section>
+    </main>
+
+    <!-- 购物车底部栏 -->
+    <div id="cartBar" class="fixed bottom-0 left-0 right-0 z-30 bg-white shadow-[0_-2px_10px_rgba(0,0,0,0.08)] transform transition-transform">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <button id="cartToggle" class="flex items-center gap-3 flex-1">
+                <div class="relative">
+                    <div class="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-lg">
+                        <i class="fa-solid fa-cart-shopping text-white text-xl"></i>
+                    </div>
+                    <span id="cartCount" class="absolute -top-1 -right-1 bg-dark text-white text-xs min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center">0</span>
+                </div>
+                <div class="text-left">
+                    <div class="text-xs text-gray-500">购物车</div>
+                    <div class="text-lg font-bold text-primary">¥<span id="cartTotal">0</span></div>
+                </div>
+            </button>
+            <button id="submitOrderBtn" class="px-6 py-3 bg-gradient-to-r from-primary to-secondary text-white font-bold rounded-full shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                去结算
+            </button>
+        </div>
+    </div>
+
+    <!-- 购物车详情弹窗 -->
+    <div id="cartModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/50" data-close="cart"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-3xl max-h-[80vh] flex flex-col animate-slide-up">
+            <div class="flex items-center justify-between p-4 border-b">
+                <h3 class="text-lg font-bold">已选菜品</h3>
+                <button class="text-gray-400 hover:text-gray-600" data-close="cart">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div id="cartItemsList" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+            <div class="p-4 border-t bg-gray-50">
+                <div class="flex justify-between mb-3">
+                    <span class="text-gray-600">合计：</span>
+                    <span class="text-xl font-bold text-primary">¥<span id="cartModalTotal">0</span></span>
+                </div>
+                <button id="clearCartBtn" class="w-full py-2 text-gray-500 hover:text-primary transition">
+                    <i class="fa-solid fa-trash-can"></i> 清空购物车
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 菜品详情弹窗 -->
+    <div id="dishModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/50" data-close="dish"></div>
+        <div class="absolute bottom-0 left-0 right-0 md:relative md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:max-w-md md:rounded-2xl bg-white rounded-t-3xl overflow-hidden animate-slide-up">
+            <div id="dishModalContent"></div>
+        </div>
+    </div>
+
+    <!-- 确认订单弹窗 -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/50" data-close="confirm"></div>
+        <div class="absolute inset-x-4 top-1/2 -translate-y-1/2 max-w-md mx-auto bg-white rounded-2xl p-6 animate-fade-in">
+            <div class="text-center mb-4">
+                <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-green-100 flex items-center justify-center">
+                    <i class="fa-solid fa-check text-3xl text-green-500"></i>
+                </div>
+                <h3 class="text-xl font-bold text-dark">确认下单？</h3>
+                <p class="text-gray-500 text-sm mt-1">请确认您的订单信息</p>
+            </div>
+            <div id="confirmOrderInfo" class="bg-gray-50 rounded-xl p-4 mb-4 text-sm"></div>
+            <div class="mb-4">
+                <label class="text-sm text-gray-600 block mb-2">备注（可选）</label>
+                <textarea id="orderRemark" rows="2" placeholder="如：不要辣、少盐..." 
+                    class="w-full px-3 py-2 rounded-lg border border-gray-200 focus:border-primary outline-none text-sm"></textarea>
+            </div>
+            <div class="flex gap-3">
+                <button class="flex-1 py-3 border border-gray-300 rounded-xl font-medium text-gray-700 hover:bg-gray-50" data-close="confirm">取消</button>
+                <button id="confirmOrderBtn" class="flex-1 py-3 bg-gradient-to-r from-primary to-secondary text-white rounded-xl font-bold shadow-lg">确认下单</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast提示 -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[100] hidden bg-dark text-white px-4 py-2 rounded-full shadow-xl text-sm animate-fade-in"></div>
+
+    <!-- 页脚 -->
+    <footer class="text-center py-4 text-gray-400 text-sm">
+        <p>由 <a href="https://with.woa.com/" style="color: #8A2BE2;" target="_blank">With</a> 通过自然语言生成</p>
+    </footer>
+
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>
