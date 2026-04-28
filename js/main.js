@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { renderCategories, renderDishes, bindMenuEvents } from './menu.js';
 import { renderCart, bindCartEvents } from './cart.js';
 import { renderUserOrders, renderAdminOrders, bindOrdersEvents } from './orders.js';
+import { initChannel, onMessage, playNewOrderSound, MSG } from './realtime.js';
 
 // ============== 工具函数 ==============
 function showToast(message, duration = 2000) {
@@ -39,9 +40,9 @@ function switchView(view) {
         document.getElementById(id).classList.add('hidden');
     });
     const viewMap = {
-        menu: 'menuView',
+        menu:   'menuView',
         orders: 'ordersView',
-        admin: 'adminView'
+        admin:  'adminView'
     };
     document.getElementById(viewMap[view])?.classList.remove('hidden');
 
@@ -51,21 +52,52 @@ function switchView(view) {
 
     // 控制购物车底部栏显示
     const cartBar = document.getElementById('cartBar');
-    if (view === 'menu') {
-        cartBar.style.display = '';
-    } else {
-        cartBar.style.display = 'none';
-    }
+    cartBar.style.display = view === 'menu' ? '' : 'none';
 
     // 刷新对应视图
     if (view === 'orders') renderUserOrders();
-    if (view === 'admin') renderAdminOrders();
+    if (view === 'admin')  renderAdminOrders();
 
-    // 滚动到顶
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ============== 初始化 ==============
+// ============== 商家新订单提醒 ==============
+/**
+ * 管理端收到新订单时，弹出提醒 + 播放提示音 + 导航栏闪烁 + 横幅
+ */
+function notifyNewOrder(order) {
+    // 提示音（需用户曾交互过页面，否则浏览器会拦截）
+    playNewOrderSound();
+
+    // Toast 提示
+    showToast(`🔔 新订单！${order.table} · ¥${order.total}`, 4000);
+
+    // 顶部横幅（管理视图内）
+    const banner = document.getElementById('newOrderBanner');
+    const bannerText = document.getElementById('newOrderBannerText');
+    if (banner && bannerText) {
+        bannerText.textContent = `🔔 新订单到达！${order.table} — ¥${order.total}`;
+        banner.classList.remove('hidden');
+        // 8 秒后自动收起
+        clearTimeout(banner._timer);
+        banner._timer = setTimeout(() => banner.classList.add('hidden'), 8000);
+    }
+
+    // 导航订单角标闪烁效果
+    const adminBtn = document.querySelector('[data-view="admin"]');
+    if (adminBtn) {
+        adminBtn.classList.add('animate-bounce');
+        setTimeout(() => adminBtn.classList.remove('animate-bounce'), 3000);
+    }
+
+    // 如果当前正在管理视图，立即刷新列表
+    const adminView = document.getElementById('adminView');
+    if (!adminView.classList.contains('hidden')) {
+        renderAdminOrders();
+    }
+}
+
+// ============== 全局事件绑定 ==============
 function bindGlobalEvents() {
     // 视图切换
     document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -75,9 +107,7 @@ function bindGlobalEvents() {
     // 弹窗关闭
     document.addEventListener('click', (e) => {
         const closeBtn = e.target.closest('[data-close]');
-        if (closeBtn) {
-            closeModal(closeBtn.dataset.close);
-        }
+        if (closeBtn) closeModal(closeBtn.dataset.close);
     });
 
     // 桌号点击切换
@@ -91,7 +121,7 @@ function bindGlobalEvents() {
         }
     });
 
-    // 桌号从URL参数获取（支持扫码）
+    // 桌号从 URL 参数获取（支持扫码）
     const urlParams = new URLSearchParams(window.location.search);
     const tableParam = urlParams.get('table');
     if (tableParam) {
@@ -100,28 +130,81 @@ function bindGlobalEvents() {
     }
     document.getElementById('tableNumber').textContent = store.table;
 
-    // ESC关闭弹窗
+    // ESC 关闭弹窗
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            ['cart', 'dish', 'confirm'].forEach(closeModal);
+        if (e.key === 'Escape') ['cart', 'dish', 'confirm'].forEach(closeModal);
+    });
+}
+
+// ============== BroadcastChannel 实时监听 ==============
+function bindRealtime() {
+    const supported = initChannel();
+    if (!supported) return;
+
+    // 收到其他 Tab 广播的消息
+    onMessage(async (type, payload) => {
+        // 同步内存状态
+        await store.syncFromBroadcast(type, payload);
+
+        if (type === MSG.ORDER_NEW) {
+            // 当前是商家管理 Tab → 弹出提醒
+            notifyNewOrder(payload);
+            updateOrderBadge();
+        } else if (type === MSG.ORDER_UPDATE) {
+            updateOrderBadge();
+            // 若管理视图可见，刷新
+            if (!document.getElementById('adminView').classList.contains('hidden')) {
+                renderAdminOrders();
+            }
+            // 若订单视图可见，刷新
+            if (!document.getElementById('ordersView').classList.contains('hidden')) {
+                renderUserOrders();
+            }
         }
     });
 }
 
-// 启动
-function init() {
+function updateOrderBadge() {
+    const count = store.orders.filter(o => o.status !== 'completed').length;
+    const badge = document.getElementById('orderBadge');
+    if (count > 0) {
+        badge.textContent = count;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+// ============== 启动 ==============
+async function init() {
+    // 先渲染菜单（不依赖订单数据）
     renderCategories();
     renderDishes();
     renderCart();
     bindMenuEvents();
     bindCartEvents(showToast, openModal, closeModal);
-    bindOrdersEvents(showToast);
     bindGlobalEvents();
+    bindRealtime();
+
+    // 异步初始化 store（加载 IndexedDB 中的历史订单）
+    await store.init();
+
+    // 绑定订单事件（store ready 后）
+    bindOrdersEvents(showToast);
+
+    // 订阅本 Tab 内的状态变化
+    store.subscribe((event) => {
+        if (event.type?.startsWith('order:') || event.type === 'store:ready') {
+            renderUserOrders();
+            renderAdminOrders();
+            updateOrderBadge();
+        }
+    });
 
     // 默认菜单视图
     switchView('menu');
 
-    console.log('🍽️ 点餐系统已启动');
+    console.log('🍽️ 点餐系统已启动（IndexedDB + BroadcastChannel）');
 }
 
 document.addEventListener('DOMContentLoaded', init);

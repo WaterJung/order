@@ -95,15 +95,23 @@ export function bindCartEvents(showToast, openModal, closeModal) {
         openModal('confirm');
     });
 
-    // 确认下单
-    document.getElementById('confirmOrderBtn').addEventListener('click', () => {
-        const remark = document.getElementById('orderRemark').value.trim();
-        const order = store.createOrder(remark);
-        if (order) {
-            showToast('下单成功！请耐心等待');
-            closeModal('confirm');
-            closeModal('cart');
-            document.getElementById('orderRemark').value = '';
+    // 确认下单（async：等待 IndexedDB 写入完成）
+    document.getElementById('confirmOrderBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('confirmOrderBtn');
+        btn.disabled = true;
+        btn.textContent = '提交中…';
+        try {
+            const remark = document.getElementById('orderRemark').value.trim();
+            const order = await store.createOrder(remark);
+            if (order) {
+                showToast('🎉 下单成功！请耐心等待');
+                closeModal('confirm');
+                closeModal('cart');
+                document.getElementById('orderRemark').value = '';
+            }
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '确认下单';
         }
     });
 

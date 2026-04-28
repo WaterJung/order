@@ -139,12 +139,12 @@ function getNextActions(currentStatus) {
 }
 
 export function bindOrdersEvents(showToast) {
-    // 管理端订单操作
-    document.getElementById('adminOrdersList').addEventListener('click', (e) => {
+    // 管理端订单操作（async：需等待 IndexedDB 写入完成）
+    document.getElementById('adminOrdersList').addEventListener('click', async (e) => {
         const btn = e.target.closest('[data-order-action]');
         if (!btn) return;
         const { id, status } = btn.dataset;
-        store.updateOrderStatus(id, status);
+        await store.updateOrderStatus(id, status);
         showToast(`订单状态已更新为：${statusConfig[status].label}`);
     });
 
